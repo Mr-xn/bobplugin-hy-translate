@@ -1,0 +1,45 @@
+{
+  "identifier": "com.mrxn.hytranslate",
+  "version": "1.0.0",
+  "category": "translate",
+  "name": "腾讯混元翻译",
+  "summary": "调用腾讯混元翻译服务，匿名登录、无需 API Key。移植自 magpie-hy-translate。",
+  "icon": "135",
+  "author": "Mr-xn",
+  "homepage": "https://github.com/Mr-xn/bobplugin-hy-translate",
+  "appcast": "https://raw.githubusercontent.com/Mr-xn/bobplugin-hy-translate/main/appcast.json",
+  "minBobVersion": "1.14.0",
+  "options": [
+    {
+      "identifier": "scene",
+      "type": "menu",
+      "title": "翻译场景",
+      "desc": "对应接口 scene 参数。划词翻译与侧边栏输出最干净；网页自动翻译会给纯文本额外塞入 <x0> 这类占位标记（插件会自动剥掉）；单词查询对单个英文单词返回词典释义。",
+      "defaultValue": "web_selection",
+      "menuValues": [
+        { "title": "划词翻译（推荐）", "value": "web_selection" },
+        { "title": "侧边栏", "value": "web_sidebar" },
+        { "title": "网页自动翻译", "value": "web_auto" },
+        { "title": "单词查询（返回词典）", "value": "web_selection_word" }
+      ]
+    },
+    {
+      "identifier": "style",
+      "type": "menu",
+      "title": "翻译风格",
+      "desc": "对应接口 style 参数，仅在非「默认」时随请求发送。",
+      "defaultValue": "default",
+      "menuValues": [
+        { "title": "默认", "value": "default" },
+        { "title": "学术论文", "value": "academic_paper" },
+        { "title": "日常口语", "value": "daily_spoken" },
+        { "title": "科普文章", "value": "popular_science" },
+        { "title": "商务公文", "value": "business_formal" },
+        { "title": "新闻报道", "value": "news_report" },
+        { "title": "营销文案", "value": "promotion_copy" },
+        { "title": "小说", "value": "novel" },
+        { "title": "法律合同", "value": "legal_contract" }
+      ]
+    }
+  ]
+}

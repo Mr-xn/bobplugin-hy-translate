@@ -1,0 +1,105 @@
+name: Release
+
+# 推 v* 标签触发：离线自检 → 打包 .bobplugin → 建 Release 挂附件 → 回写 appcast.json
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验 tag 与 info.json 版本一致
+        id: ver
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VER="$(jq -r .version plugin/info.json)"
+          if [ "$TAG" != "$VER" ]; then
+            echo "::error::tag v$TAG 与 plugin/info.json 的 version=$VER 不一致"
+            exit 1
+          fi
+          echo "version=$VER" >> "$GITHUB_OUTPUT"
+          echo "asset=hytranslate-$VER.bobplugin" >> "$GITHUB_OUTPUT"
+
+      - name: 离线自检
+        run: node tools/harness/run_tests.js --offline
+
+      - name: 打包 .bobplugin
+        env:
+          ASSET: ${{ steps.ver.outputs.asset }}
+        run: |
+          (cd plugin && zip -X -9 "../$ASSET" info.json main.js)
+          echo "::group::包内容"
+          unzip -l "$ASSET"
+          echo "::endgroup::"
+
+      - name: 计算 sha256
+        id: sum
+        env:
+          ASSET: ${{ steps.ver.outputs.asset }}
+        run: echo "sha256=$(sha256sum "$ASSET" | cut -d' ' -f1)" >> "$GITHUB_OUTPUT"
+
+      - name: 创建 Release 并挂附件
+        id: rel
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ steps.ver.outputs.version }}
+          ASSET: ${{ steps.ver.outputs.asset }}
+        run: |
+          set -e
+          TAG="v$VER"
+          # 优先用 tag 注释当更新说明：git tag -a v1.1.0 -m "修了xxx"
+          DESC="$(git tag -l --format='%(contents)' "$TAG" | sed '/^[[:space:]]*$/d' | head -1)"
+          [ -z "$DESC" ] && DESC="更新到 v$VER"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" --title "$TAG" --notes "$DESC"
+          fi
+          # 单行写进 GITHUB_OUTPUT，多行会截断
+          echo "desc=$(printf '%s' "$DESC" | head -c 200 | tr '\n' ' ')" >> "$GITHUB_OUTPUT"
+
+      - name: 回写 appcast.json 到 main
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          VER: ${{ steps.ver.outputs.version }}
+          ASSET: ${{ steps.ver.outputs.asset }}
+          SHA256: ${{ steps.sum.outputs.sha256 }}
+          DESC: ${{ steps.rel.outputs.desc }}
+        run: |
+          set -e
+          # 取 main 上现有的 appcast.json，首次还没有
+          if gh api "repos/$GITHUB_REPOSITORY/contents/appcast.json?ref=main" --jq .content > /tmp/cur.b64 2>/dev/null; then
+            base64 -d /tmp/cur.b64 > /tmp/cur.json
+          else
+            printf '{}' > /tmp/cur.json
+          fi
+
+          python3 .github/scripts/update_appcast.py \
+            --current /tmp/cur.json \
+            --info plugin/info.json \
+            --sha256 "$SHA256" \
+            --url "https://github.com/$GITHUB_REPOSITORY/releases/download/v$VER/$ASSET" \
+            --desc "$DESC" \
+            --out /tmp/appcast.json
+
+          echo "::group::appcast.json"
+          cat /tmp/appcast.json
+          echo "::endgroup::"
+
+          CONTENT="$(base64 -w0 /tmp/appcast.json)"
+          MSG="chore(appcast): 更新到 v$VER"
+          if SHA="$(gh api "repos/$GITHUB_REPOSITORY/contents/appcast.json?ref=main" --jq .sha 2>/dev/null)"; then
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/appcast.json" \
+              -f message="$MSG" -f content="$CONTENT" -f sha="$SHA" -f branch="main" >/dev/null
+          else
+            gh api --method PUT "repos/$GITHUB_REPOSITORY/contents/appcast.json" \
+              -f message="$MSG" -f content="$CONTENT" -f branch="main" >/dev/null
+          fi
+          echo "appcast.json 已提交到 main"

@@ -1,0 +1,16 @@
+# 打包产物（由 Action 生成并挂到 Release）
+*.bobplugin
+*.zip
+__MACOSX/
+
+# 上游参考源码（MIT，仓库内不随附，README 里给链接）
+research/
+
+# 会话/钩子产生的本地杂项
+.remember/
+.DS_Store
+
+# 本地探测脚本的中间产物
+tools/*.html
+tools/bob_langs.txt
+tools/__pycache__/
